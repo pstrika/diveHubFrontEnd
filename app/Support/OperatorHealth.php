@@ -78,7 +78,7 @@ final class OperatorHealth
     }
 
     /** Human sentence for a 6-field NCRONTAB expression, all times UTC. Falls back to the raw string. */
-    public static function cronLabel(?string $cron): ?string
+    public static function cronLabel(?string $cron, ?string $tz = null): ?string
     {
         if (!$cron || trim($cron) === '') {
             return null;
@@ -94,23 +94,31 @@ final class OperatorHealth
             return $cron;
         }
 
+        $zone = $tz ?: 'UTC';
+        $tzName = $tz ? (new \DateTime('now', new \DateTimeZone($tz)))->format('T') : 'UTC';
         $step = self::minuteStep($min);
         $singleMinute = ctype_digit($min) ? (int) $min : null;
         $singleHour = ctype_digit($hour) ? (int) $hour : null;
 
         if ($step === null && $singleMinute !== null && $singleHour !== null) {
-            return 'Runs daily at ' . self::clock($singleHour, $singleMinute) . ' UTC';
+            [$h, $m] = self::shift($singleHour, $singleMinute, $zone);
+            return 'Runs daily at ' . self::clock($h, $m) . ' ' . $tzName;
         }
 
         if ($step !== null) {
             if ($hour === '*') {
-                return "Runs every {$step} min UTC";
+                return "Runs every {$step} min {$tzName}";
             }
             if (preg_match('/^(\d{1,2})-(\d{1,2})$/', $hour, $m)) {
-                return "Runs every {$step} min, " . self::hourLabel((int) $m[1]) . '-' . self::hourLabel((int) $m[2]) . ' UTC';
+                // 1-6 means the timer fires from 1:00 through 6:59, so the window ends at the last minute of the end hour.
+                [$h1, $m1] = self::shift((int) $m[1], 0, $zone);
+                [$h2, $m2] = self::shift((int) $m[2], 59, $zone);
+                return "Runs every {$step} min, " . self::clock($h1, $m1) . '-' . self::clock($h2, $m2) . " {$tzName}";
             }
             if ($singleHour !== null) {
-                return "Runs every {$step} min during the " . self::hourLabel($singleHour) . ' hour UTC';
+                [$h1, $m1] = self::shift($singleHour, 0, $zone);
+                [$h2, $m2] = self::shift($singleHour, 59, $zone);
+                return "Runs every {$step} min, " . self::clock($h1, $m1) . '-' . self::clock($h2, $m2) . " {$tzName}";
             }
         }
 
@@ -137,6 +145,14 @@ final class OperatorHealth
             }
         }
         return null;
+    }
+
+    /** Hour and minute of a UTC clock time, as read in $zone on today's date (so daylight saving is applied). */
+    private static function shift(int $hour, int $minute, string $zone): array
+    {
+        $d = new \DateTime('today', new \DateTimeZone('UTC'));
+        $d->setTime($hour % 24, $minute)->setTimezone(new \DateTimeZone($zone));
+        return [(int) $d->format('G'), (int) $d->format('i')];
     }
 
     private static function hourLabel(int $hour): string

@@ -72,7 +72,9 @@
                                 <th>Last run</th>
                                 <th>Timestamp (ET)</th>
                                 <th class="text-center">Trips added</th>
-                                <th>Schedule (UTC)</th>
+                                <th>Source</th>
+                                <th>Runs (UTC)</th>
+                                <th>Runs (Eastern)</th>
                                 <th class="text-center">Runs remaining</th>
                                 <th class="text-center">Version</th>
                             </tr>
@@ -91,6 +93,7 @@
                                     $status = \App\Support\OperatorHealth::status($operator->_status, $operator->_updatedCount);
                                     $runsRemaining = \App\Support\OperatorHealth::runsRemainingLabel($operator->_runsRemaining, $operator->queryMaxDaySpan);
                                     $schedule = \App\Support\OperatorHealth::cronLabel($operator->_cron);
+                                    $scheduleEt = \App\Support\OperatorHealth::cronLabel($operator->_cron, 'America/New_York');
                                 @endphp
                                 <tr>
                                     <td>
@@ -103,7 +106,9 @@
                                     <td>{{ $ago !== '' ? $ago . ' ago' : 'just now' }}</td>
                                     <td>{{ $et->format('Y-m-d H:i:s') }}</td>
                                     <td class="text-center">{{ $operator->_updatedCount }}</td>
+                                    <td>{{ $operator->_source ?? '—' }}</td>
                                     <td>{{ $schedule ?? '—' }}</td>
+                                    <td>{{ $scheduleEt ?? '—' }}</td>
                                     <td class="text-center">{{ $runsRemaining ?? '—' }}</td>
                                     <td class="text-center">{{ $operator->_ver }}</td>
                                 </tr>
