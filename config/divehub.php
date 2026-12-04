@@ -14,10 +14,10 @@
 
 return [
 
-    'version' => '12.39.2',
+    'version' => '12.39.3',
 
     // Release date shown next to the version. Any human readable format.
-    'released' => '12/01/26',
+    'released' => '12/04/26',
 
     // App Store link for the companion app, "Logbook by Divers Hub" (live since 2026-11-22). Null
     // while it's in TestFlight: the Logbook page then says "coming soon".

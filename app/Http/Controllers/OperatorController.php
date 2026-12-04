@@ -115,6 +115,11 @@ class OperatorController extends Controller
         // generic "All details for X: location, popular dive sites, prices,
         // etc" on all operators, and the site wide default share image.
         $opCity = ucwords(strtolower(trim((string) ($operator->cityAddress ?: $operator->location))));
+        // Stuart Scuba (Ben Hadfield, 2026-12-04): the storefront is in Stuart
+        // but the main charters leave Riviera Beach, so the title and
+        // description say West Palm Beach. The Stuart address stays on the page.
+        static $charterCity = ['Stuart Scuba' => 'West Palm Beach'];
+        $opCity = $charterCity[$operator->operatorName] ?? $opCity;
         $opTitle = $operator->operatorName . ($opCity !== '' ? ' – Dive Charters in ' . $opCity : ' – Dive Charters') . ' | Divers Hub';
         if (mb_strlen($opTitle) > 60) {
             $opTitle = mb_substr($opTitle, 0, mb_strlen($opTitle) - mb_strlen(' | Divers Hub'));
