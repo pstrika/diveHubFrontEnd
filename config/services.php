@@ -196,11 +196,21 @@ return [
         'token' => env('CLOUDFLARE_STREAM_TOKEN'),
     ],
 
-    // Read-only routes for Topside, the dive shop back office
-    // (docs/app-api/TOPSIDE.md). One machine token that only Topside's
-    // server holds. Off (404) until it is set.
+    // Read-only routes for Topside, the back office for dive operators
+    // (docs/app-api/TOPSIDE.md).
+    //
+    // public_url is the address put in every response, whichever host
+    // answered: Topside keeps these addresses and shows them to customers.
+    //
+    // token and allowed_operator_ids are here for the automated tests
+    // only. The running site reads TOPSIDE_API_TOKEN and
+    // TOPSIDE_ALLOWED_OPERATOR_IDS straight from the environment
+    // (App\Support\TopsideSettings), so a change to either App Service
+    // setting takes effect without rebuilding the config cache.
     'topside' => [
+        'public_url' => env('TOPSIDE_PUBLIC_URL', 'https://divers-hub.com'),
         'token' => env('TOPSIDE_API_TOKEN'),
+        'allowed_operator_ids' => env('TOPSIDE_ALLOWED_OPERATOR_IDS'),
     ],
 
 ];

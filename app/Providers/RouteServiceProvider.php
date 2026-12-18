@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\TopsideToken;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
@@ -67,6 +68,20 @@ class RouteServiceProvider extends ServiceProvider
         // exchange keeps its own tight limit.
         RateLimiter::for('logbook-sync', function (Request $request) {
             return Limit::perMinute(600)->by(optional($request->user())->id ?: $request->ip());
+        });
+
+        // The read-only Topside routes (docs/app-api/TOPSIDE.md). Every
+        // operator using Topside reaches us from Topside's one server, so
+        // the generic limit above (60 a minute per address) would have them
+        // throttle each other. A call with the right token counts against
+        // that token, 600 a minute. Any other call (no token, wrong token)
+        // counts against its address, 60 a minute, in a separate count: it
+        // can never use up Topside's allowance, and guessing is slow.
+        RateLimiter::for('topside', function (Request $request) {
+            if (TopsideToken::accepts($request)) {
+                return Limit::perMinute(600)->by('topside|token|' . hash('sha256', (string) $request->bearerToken()));
+            }
+            return Limit::perMinute(60)->by('topside|refused|' . $request->ip());
         });
     }
 }
