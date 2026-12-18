@@ -23,7 +23,9 @@ class TopsideToken
     public function handle(Request $request, Closure $next)
     {
         if (TopsideSettings::token() === '') {
-            abort(404);
+            // Not abort(404): that renders the whole public "page not found"
+            // page for a caller that did not ask for JSON.
+            return response()->json(['message' => 'Not found.'], 404);
         }
         if (!self::accepts($request)) {
             return response()->json(['message' => 'Unauthorized.'], 401);
