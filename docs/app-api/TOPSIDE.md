@@ -36,7 +36,7 @@ Only a caller that sends `Authorization: Bearer <the token>`. It is one machine 
 | `GET /api/topside/operators/{id}` | One shop: name, address, phone, email, website, waiver link, marina addresses, hours, logo, which gases it fills, and its active `/go/` code if it has one. |
 | `GET /api/topside/operators/{id}/boats` | The shop's boats: name, type, capacity, technical capacity. |
 | `GET /api/topside/operators/{id}/trip-patterns?days=60` | The shop's trips from `days` back to `days` ahead (7 to 180), grouped into patterns. |
-| `GET /api/topside/sites?search=wreck` | Up to 20 visible dive sites by name or other name: type, depths in feet, position, page address. |
+| `GET /api/topside/sites?search=wreck` | Up to 20 visible dive sites by name or other name: type, depths in feet, position, page address, and up to four photos each with its credit. |
 
 What a shop corrected about itself in the shop portal wins over the scraped row, the same as on its public page (`operator_profiles`, `operator_boat_overrides`). That is laid over in memory and never saved.
 
@@ -67,12 +67,13 @@ Users, shop admins, emails of divers, anything from the logbook, and the scrape 
 - **It does not prove who is asking for which shop.** Any holder of the token can read any shop's public listing. That is acceptable while Topside has one shop. Before a second shop joins Topside, linking a shop has to require being that shop's admin here, which needs a sign-in handoff that does not exist yet.
 - **Trips are reloaded by date by the crawlers,** so a pattern is a suggestion for a person at the shop to confirm. Topside never treats it as a booking.
 - **The redesign slot reads the production database.** These routes only read, so running them there is safe.
+- **Photos carry a credit.** Topside is expected to show the credit wherever it shows the photo. Whether the photos we hold may be shown on a shop's own booking page is a question for Pablo: I do not know what terms they were collected under.
 - **Site search has no "near me" yet.** Positions are stored as text, so distance would have to be worked out in PHP. Search by name only for now.
 
 ## Tests
 
 - `tests/Unit/TopsideTripPatternsTest.php`: the grouping, 7 tests.
-- `tests/Feature/TopsideApiTest.php`: the routes, 12 tests, against an in-memory database that stands in for the trips database. Covers: off without a token, wrong token refused, POST and DELETE refused, search, `%` treated as a plain character, the shop's own corrections winning and never being written back, another shop's boats and trips never leaking, the `days` limits, hidden sites never returned.
+- `tests/Feature/TopsideApiTest.php`: the routes, 13 tests, against an in-memory database that stands in for the trips database. Covers: off without a token, wrong token refused, POST and DELETE refused, search, `%` treated as a plain character, the shop's own corrections winning and never being written back, another shop's boats and trips never leaking, the `days` limits, hidden sites never returned.
 
 Run with `php vendor/bin/phpunit tests/Unit/TopsideTripPatternsTest.php` and `php vendor/bin/phpunit tests/Feature/TopsideApiTest.php` (an `APP_KEY` must be set).
 

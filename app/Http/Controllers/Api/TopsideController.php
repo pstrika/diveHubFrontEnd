@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Boat;
 use App\Models\Operator;
 use App\Models\OperatorProfile;
+use App\Models\Photo;
 use App\Models\ReferralCode;
 use App\Models\Site;
 use App\Models\Trip;
 use App\Support\HomeShop;
+use App\Support\SitePhoto;
 use App\Support\TopsideTripPatterns;
 use Illuminate\Http\Request;
 
@@ -148,8 +150,10 @@ class TopsideController extends Controller
             ->where(fn ($q) => $q->whereRaw("name LIKE ? ESCAPE '!'", [$like])->orWhereRaw("aka LIKE ? ESCAPE '!'", [$like]))
             ->orderBy('name')
             ->take(20)
-            ->get()
-            ->map(fn (Site $s) => [
+            ->get();
+        $photos = $this->photosFor($sites->pluck('id')->all());
+
+        $sites = $sites->map(fn (Site $s) => [
                 'id' => (int) $s->id,
                 'name' => $s->name,
                 'also_known_as' => $s->aka ?: null,
@@ -159,9 +163,42 @@ class TopsideController extends Controller
                 'latitude' => $s->decimalLatitude(),
                 'longitude' => $s->decimalLongitude(),
                 'url' => $s->publicUrl(),
+                'photos' => $photos[(int) $s->id] ?? [],
             ])->values();
 
         return response()->json(['sites' => $sites]);
+    }
+
+    /**
+     * Up to four photos per site, each with the credit we hold for it.
+     * A caller that shows a photo must show its credit with it.
+     *
+     * @return array<int, array<int, array<string, ?string>>> keyed by site id
+     */
+    private function photosFor(array $siteIds): array
+    {
+        if (!$siteIds) {
+            return [];
+        }
+        try {
+            $rows = Photo::whereIn('siteId', $siteIds)->orderBy('id')->get(['siteId', 'file', 'desc', 'credit']);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            $siteId = (int) $row->siteId;
+            if (!$row->file || count($out[$siteId] ?? []) >= 4) {
+                continue;
+            }
+            $out[$siteId][] = [
+                'url' => SitePhoto::web($row->file),
+                'thumb_url' => SitePhoto::thumb($row->file),
+                'credit' => $row->credit ?: null,
+                'description' => $row->desc ?: null,
+            ];
+        }
+        return $out;
     }
 
     /**

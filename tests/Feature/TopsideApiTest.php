@@ -93,6 +93,14 @@ class TopsideApiTest extends TestCase
             $t->tinyInteger('_hidden')->nullable()->default(0);
             $t->timestamps();
         });
+        $schema->create('photos', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('siteId')->nullable();
+            foreach (['file', 'desc', 'credit'] as $c) {
+                $t->string($c)->nullable();
+            }
+            $t->timestamps();
+        });
         $schema->create('referral_codes', function (Blueprint $t) {
             $t->id();
             $t->string('code', 12);
@@ -251,5 +259,25 @@ class TopsideApiTest extends TestCase
 
         $this->asTopside()->getJson('/api/topside/sites?search=wreck')->assertOk()->assertJsonCount(1, 'sites');
         $this->asTopside()->getJson('/api/topside/sites?search=w')->assertOk()->assertJsonCount(0, 'sites');
+    }
+
+    public function test_site_photos_come_with_their_credit_and_only_for_their_own_site(): void
+    {
+        $db = DB::connection('mysql_trips');
+        $danId = $db->table('sites')->where('slug', 'captain-dan')->value('id');
+        $rows = [];
+        foreach (range(1, 6) as $n) {
+            $rows[] = ['siteId' => $danId, 'file' => "dan-$n.jpg", 'desc' => null, 'credit' => $n === 1 ? 'Jane Diver' : null];
+        }
+        $rows[] = ['siteId' => 9999, 'file' => 'elsewhere.jpg', 'desc' => null, 'credit' => 'Someone Else'];
+        $db->table('photos')->insert($rows);
+
+        $response = $this->asTopside()->getJson('/api/topside/sites?search=captain')->assertOk()
+            ->assertJsonCount(4, 'sites.0.photos')
+            ->assertJsonPath('sites.0.photos.0.credit', 'Jane Diver')
+            ->assertJsonPath('sites.0.photos.1.credit', null);
+
+        $this->assertStringContainsString('dan-1', $response->json('sites.0.photos.0.url'));
+        $this->assertStringNotContainsString('elsewhere', $response->getContent());
     }
 }
