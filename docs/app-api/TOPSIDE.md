@@ -37,6 +37,7 @@ Files:
 | `app/Http/Middleware/TopsideToken.php` | The token check |
 | `app/Support/TopsideSettings.php` | Reads the token and the allow list |
 | `app/Support/TopsideUrls.php` | Builds every address that is sent |
+| `app/Support/TopsidePhotoFolders.php` | Says which web-size copies of site photos are on disk, without asking about every file |
 | `app/Support/TopsideDepartures.php` | Works out departures from trips. No database, so it is unit tested as is |
 | `routes/api.php` (end of file) | The route group |
 | `app/Providers/RouteServiceProvider.php` | The `topside` request limit |
@@ -138,7 +139,7 @@ Every answer is JSON with snake_case names. A missing value is `null`, never an 
 
 - One entry per time and boat, most frequent first.
 - `price`, `trip_type` and `check_in_time` are the most common values in the group. A tie goes to the value that sorts first, so the answer never flips between calls.
-- The same trip listed twice for one date, time and boat counts once. Names are compared trimmed and without case.
+- The same trip listed twice for one date, time and boat counts once, when the boat is known. Names are compared trimmed and without case. Alike trips that name no boat are all counted, because they may be two boats. The trips route follows the same rule, so over the same days the two routes count the same trips.
 - `sample_names` holds up to five of the group's trip names, most used first.
 
 ### Trips
@@ -196,6 +197,10 @@ The detail is the summary with the full description (at most 4000 characters, pa
 
 **Photos.** Only the curated `photos` table, never divers' uploads (`diver_photos`). The order is the one the site page uses: the site's chosen photo first (`sites.heroPhotoId`, through `Photo::scopeHeroFirst`), then oldest first. Each has `id`, `url` (the copy up to 1600 px wide), `thumb_url` (up to 480 px), `credit`, `caption` (the `photos.desc` column) and `is_hero`. The file names follow `App\Support\SitePhoto` (same folders, same stem rule). The one difference is that **a photo with no web-size copy on this server's disk is left out**. `SitePhoto::web()` falls back to the camera original, many of which are over 10 MB, and Topside would put that on a booking page.
 
+How the disk is asked (`App\Support\TopsidePhotoFolders`, one for each answer): the first 24 questions ask about one file each, which covers one site's detail (12 photos in two sizes). After that the `web` and `web/thumb` folders are each read once and every later question is answered from that list. A trips answer for an operator that visits many sites used to ask the disk twice for every photo. Now it costs 24 single questions and two folder reads, however many photos it has. Nothing is kept between requests, so a new upload shows on the next call.
+
+**Broken text.** Bytes that are not valid UTF-8 in a trip name, kind of trip or boat name are replaced with `?` on the departures route, the way the controller already cleaned text for the trips route. Such a name can no longer make departures answer with a server error.
+
 **Unknown time.** The crawlers store `00:00` when an operator publishes no time (`App\Support\TripBoard`). `departure_time` and `check_in_time` are sent as `null` in that case, and such trips form one departure with no time.
 
 **Boats.** A trip's boat is found by `trips.boatId` when it is a number with a `boats` row behind it, the way the trip page does. Otherwise by `trips.boatName`, when exactly one of the operator's boats has that name (as listed, or as the operator renamed it). Otherwise `boat_id` is `null` and `boat_name` is the text the crawler read. The name sent is the boat's current one with the operator's own renaming applied (`HomeShop::overlayBoats`).
@@ -221,10 +226,10 @@ Users, shop admins, invites and claims, divers' emails, anything from the logboo
 
 ## Tests
 
-- `tests/Unit/TopsideDeparturesTest.php`: the grouping, 10 tests.
-- `tests/Feature/TopsideApiTest.php`: the routes, 48 tests, against an in-memory SQLite database that stands in for the trips database, with photo files made in a temporary folder.
+- `tests/Unit/TopsideDeparturesTest.php`: the grouping, 14 tests.
+- `tests/Feature/TopsideApiTest.php`: the routes, 57 tests, against an in-memory SQLite database that stands in for the trips database, with photo files made in a temporary folder.
 
-They cover: off without a token (even when one sits in the environment), wrong token refused on every route, only `GET`, the token and allow list read from the environment outside tests, the request limits, search by listed name and by the operator's own name, `%` treated as a plain character, the operator's corrections winning and never written back, nulls instead of empty strings, the allow list, boats found by id then name, departures by time and boat, `00:00` sent as `null`, the same trip listed twice counted once, trips with their sites, the 120 day and 1500 trip limits, hidden sites never returned by search, ids, detail or a trip, the chosen photo first, at most 4 and 12 photos, a photo with no web-size copy left out, public addresses whatever host the request came in on, the editor's starting lines not sent as text, and nothing writing.
+They cover: off without a token (even when one sits in the environment), wrong token refused on every route, only `GET`, the token and allow list read from the environment outside tests, the request limits, search by listed name and by the operator's own name, `%` treated as a plain character, the operator's corrections winning and never written back, nulls instead of empty strings, the allow list, boats found by id then name, departures by time and boat, `00:00` sent as `null`, the same trip listed twice counted once, trips with their sites, the 120 day and 1500 trip limits, hidden sites never returned by search, ids, detail or a trip, the chosen photo first, at most 4 and 12 photos, a photo with no web-size copy left out, public addresses whatever host the request came in on, the editor's starting lines not sent as text, and nothing writing. Added after the second review: trips with no boat counted the same on both routes, broken text in a trip not stopping an answer, and the photo folders read once for a large answer with the same photos sent as before.
 
 Run with (an `APP_KEY` must be set):
 
@@ -248,6 +253,42 @@ What it showed:
 - **No call took longer than 0.08 seconds,** including 757 trips with their sites. The real `trips` table is far larger than this sample, so that number says little about production. The trips query filters on the two columns of the existing `(date, operatorId)` index. On a sample this small MySQL chose to read the whole table instead, so the index was not exercised.
 
 Not checked on MySQL: the production data itself. The sample has no operator that renamed itself, no boat correction, no hidden site and no `00:00` trip, so rows for each were added by hand, checked, and removed again.
+
+## Changed after the second review, 2026-12-18
+
+Three small fixes, each with tests. No route, field name or setting changed.
+
+- **Departures count trips with no boat the way the trips route does.** Two alike rows that name no boat may be two boats, so both are counted. Before, the second was dropped from `occurrences` and the weekday counts. On the local copy this moved one departure of South Florida Diving HQ Pompano (18:30, no boat) from 46 to 92, and its departures now add up to the 462 trips listed. Dixie Divers and Squalo Divers came out the same as before.
+- **Broken text in a trip name, kind of trip or boat name no longer gives a server error on departures.** It is cleaned the same way as on the other routes.
+- **The trips answer no longer asks the disk about every photo.** See "Photos" above. On the local disk the three operators' trips answers are byte for byte the same as before and take the same time, about 0.05 seconds. The disk part of that is tiny either way and is in fact a little larger now: about 0.1 to 0.5 thousandths of a second for 32 to 128 single questions before, about 1 thousandth for 24 questions and two reads of folders holding about 950 files now. So this is not a gain on a local disk. It is a limit on how many times a shared disk is asked, where each question can take milliseconds. Whether the production disk is that slow has not been measured, on the slot or on production.
+
+Topside's contract (`docs/divers-hub-api.md` in the Topside repository) still says "listed twice counts once" without "when the boat is known". It needs that one sentence.
+
+## What a diver's profile needs next
+
+This is a proposal for the sign-in step. **None of it is built, here or in Topside,** and nothing in the routes above sends anything about a diver.
+
+What was decided: on 2026-12-18 Zach decided that Topside's booking form will ask for the certification a diver actually holds, from a fuller list than our five levels, and that a Divers Hub profile should be able to fill a booking form on later trips so a diver does not type it all again. It is D-105 in `docs/decisions.md` in the Topside repository, where it is marked as work in your codebase. Topside works out our level number (0 to 4) from the certification.
+
+What we hold today: one level number per diver, `users.certLevel`, 0 to 4, the same scale as a site's level (`App\Support\DiveLevel`). It places a diver on our five steps from Open Water to Technical Hypoxic Trimix. It does not say which card they hold or who issued it.
+
+What a profile would need to hold for a booking form to fill itself:
+
+| What | Held today | Needed |
+|---|---|---|
+| Certification held | Only the level number | The certification as the card names it, for example "Advanced Open Water Diver" |
+| Agency | No | Who issued it, for example PADI, SSI, NAUI or SDI/TDI |
+| Card number | No | The number on the card |
+| Date of birth | No | The date. Topside's booking form asks for it for each person when the operator has switched that question on |
+| Phone | Yes, `users.phone`, checked by text message for US numbers | Nothing new to store. It only needs the diver's permission to be sent |
+
+Things to settle before anyone builds it:
+
+- **Permission.** Anything sent to an operator needs the diver's permission first. A card number and a date of birth identify a person, so the diver should see what will be sent and to which operator, be able to say no to any part, and be able to take the permission back later. Topside's side of this rule is C-2 in the same decisions file: a diver's details cross between the two systems only with their say-so, part by part.
+- **One certification or several.** A diver often holds more than one card (Open Water, then Advanced, then Nitrox). The decision speaks of "the certification a diver actually holds". Whether a profile keeps one or a list is open.
+- **Where it is kept.** New columns on `users` or a table of its own is yours to choose. `certLevel` should stay, since other code here reads it (`App\Support\SiteRank` and the dashboard, for example).
+- **What the diver typed is not a card that was seen.** Topside's rule (D-20 in the same file) is that a screen says "card seen by" a named staff member on a date, never a bare "verified". A number a diver typed into a profile is not that.
+- **Finding the diver.** Zach also said on 2026-12-18 that the booking form should find a returning diver from the email or phone number they type first. How Topside would ask us for that diver, and how we stop it being used to test whether someone has an account, is not designed.
 
 ## Not done
 
