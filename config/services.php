@@ -196,4 +196,11 @@ return [
         'token' => env('CLOUDFLARE_STREAM_TOKEN'),
     ],
 
+    // Read-only routes for Topside, the dive shop back office
+    // (docs/app-api/TOPSIDE.md). One machine token that only Topside's
+    // server holds. Off (404) until it is set.
+    'topside' => [
+        'token' => env('TOPSIDE_API_TOKEN'),
+    ],
+
 ];

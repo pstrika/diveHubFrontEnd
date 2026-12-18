@@ -71,6 +71,7 @@ class Kernel extends HttpKernel
         // middleware group, which never starts one. Sanctum-guarded routes
         // need the real thing, not that override.
         'auth.api' => \Illuminate\Auth\Middleware\Authenticate::class,
+        'topside' => \App\Http\Middleware\TopsideToken::class,
         'auth.basic' => \Illuminate\Auth\Middleware\AuthenticateWithBasicAuth::class,
         'cache.headers' => \Illuminate\Http\Middleware\SetCacheHeaders::class,
         'can' => \Illuminate\Auth\Middleware\Authorize::class,

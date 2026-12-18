@@ -113,3 +113,15 @@ Route::middleware('throttle:10,1')->post('/app/token', [\App\Http\Controllers\Ap
 // Native Sign in with Apple from the iOS app (2026-10-19) - the identity token is the credential.
 Route::middleware('throttle:10,1')->post('/app/apple', [\App\Http\Controllers\AppAuthController::class, 'appleSignIn']);
 Route::middleware('auth.api:sanctum')->delete('/app/token', [\App\Http\Controllers\AppAuthController::class, 'revokeToken']);
+
+// Read-only data for Topside, the dive shop back office
+// (docs/app-api/TOPSIDE.md). GET only. One machine token ('topside'
+// middleware); answers 404 until TOPSIDE_API_TOKEN is set.
+Route::middleware('topside')->prefix('topside')->group(function () {
+    $t = \App\Http\Controllers\Api\TopsideController::class;
+    Route::get('/operators', [$t, 'operators']);
+    Route::get('/operators/{id}', [$t, 'operator'])->where('id', '[0-9]+');
+    Route::get('/operators/{id}/boats', [$t, 'boats'])->where('id', '[0-9]+');
+    Route::get('/operators/{id}/trip-patterns', [$t, 'tripPatterns'])->where('id', '[0-9]+');
+    Route::get('/sites', [$t, 'sites']);
+});
