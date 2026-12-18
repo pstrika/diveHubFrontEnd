@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Support\SitePhoto;
+use App\Support\TopsidePhotoFolders;
 use App\Support\TopsideSettings;
+use App\Support\TopsideUrls;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -951,6 +954,200 @@ class TopsideApiTest extends TestCase
         $this->assertStringNotContainsString('diver_', $response->getContent());
     }
 
+    public function test_a_trips_answer_with_many_photos_lists_each_photo_folder_once_instead_of_asking_about_every_file(): void
+    {
+        // 40 sites with five photos each. In every site: one photo has no
+        // web-size copy, one has no thumbnail, three have both.
+        $blank = (array) $this->db()->table('sites')->where('id', 4)->first();
+        $sites = $photos = $siteIds = [];
+        foreach (range(1, 40) as $n) {
+            $siteId = 100 + $n;
+            $siteIds[] = $siteId;
+            $sites[] = ['id' => $siteId, 'name' => sprintf('Reef %03d', $n), 'aka' => null, 'desc' => null, 'level' => null] + $blank;
+            foreach (range(1, 5) as $k) {
+                $stem = "reef-$n-$k";
+                $photos[] = ['id' => $siteId * 10 + $k, 'siteId' => $siteId, 'file' => $stem . '.jpg', 'credit' => 'Jane Diver'];
+                if ($k === 1) {
+                    File::put($this->publicDir . '/assets/img/sites/' . $stem . '.jpg', 'camera original only');
+                } else {
+                    $this->makePhotoFiles($stem, $k !== 2);
+                }
+            }
+        }
+        $this->db()->table('sites')->insert($sites);
+        foreach (array_chunk($photos, 50) as $chunk) {
+            $this->db()->table('photos')->insert($chunk);
+        }
+        $this->db()->table('trips')->insert([
+            $this->tripRow(now()->addDays(1)->toDateString(), ['siteId' => implode(',', array_slice($siteIds, 0, 20))]),
+            $this->tripRow(now()->addDays(2)->toDateString(), ['siteId' => implode(',', array_slice($siteIds, 20))]),
+        ]);
+        $made = $this->countPhotoFolderUse();
+
+        $response = $this->asTopside()->getJson('/api/topside/operators/7/trips')->assertOk()->assertJsonCount(40, 'sites');
+
+        // One helper for the whole answer. Each site costs nine questions
+        // (one photo with no copy, then four photos in two sizes), 360 in
+        // all. Only the first few go to the disk one by one, then each
+        // folder is read once.
+        $this->assertCount(1, $made);
+        $this->assertCount(TopsidePhotoFolders::CHECKS_BEFORE_LISTING, $made[0]->asked);
+        $listed = $made[0]->listedFolders;
+        sort($listed);
+        $this->assertSame([$this->publicDir . '/assets/img/sites/web', $this->publicDir . '/assets/img/sites/web/thumb'], $listed);
+
+        // And the answer is exactly what asking about every file gives.
+        foreach ($response->json('sites') as $i => $site) {
+            $n = $i + 1;
+            $this->assertSame(sprintf('Reef %03d', $n), $site['name']);
+            $this->assertSame(
+                [
+                    ["https://divers-hub.com/assets/img/sites/web/reef-$n-2.webp", null],
+                    ["https://divers-hub.com/assets/img/sites/web/reef-$n-3.webp", "https://divers-hub.com/assets/img/sites/web/thumb/reef-$n-3.webp"],
+                    ["https://divers-hub.com/assets/img/sites/web/reef-$n-4.webp", "https://divers-hub.com/assets/img/sites/web/thumb/reef-$n-4.webp"],
+                    ["https://divers-hub.com/assets/img/sites/web/reef-$n-5.webp", "https://divers-hub.com/assets/img/sites/web/thumb/reef-$n-5.webp"],
+                ],
+                array_map(fn ($photo) => [$photo['url'], $photo['thumb_url']], $site['photos'])
+            );
+        }
+        $this->assertStringNotContainsString('-1.', implode(' ', array_column(array_merge(...array_column($response->json('sites'), 'photos')), 'url')));
+    }
+
+    public function test_one_sites_detail_asks_about_its_own_files_only_and_never_reads_a_whole_folder(): void
+    {
+        $rows = [];
+        foreach (range(1, 12) as $n) {
+            $rows[] = ['id' => 300 + $n, 'siteId' => 1, 'file' => "detail-$n.jpg"];
+            $this->makePhotoFiles("detail-$n");
+        }
+        $this->db()->table('photos')->insert($rows);
+        $made = $this->countPhotoFolderUse();
+
+        $this->asTopside()->getJson('/api/topside/sites/1')->assertOk()->assertJsonCount(12, 'site.photos');
+
+        $this->assertCount(1, $made);
+        $this->assertCount(24, $made[0]->asked);
+        $this->assertSame([], $made[0]->listedFolders);
+    }
+
+    public function test_each_answer_reads_the_photo_folders_afresh_so_a_new_upload_shows_on_the_next_call(): void
+    {
+        // Twenty photos of one site. 1 to 6 never get a copy, so they use up
+        // six single questions; 7 to 15 use the other eighteen. Whatever is
+        // sent from 16 on was found in the folder lists.
+        $rows = [];
+        foreach (range(1, 20) as $n) {
+            $rows[] = ['id' => 400 + $n, 'siteId' => 1, 'file' => sprintf('fresh-%02d.jpg', $n)];
+        }
+        $this->db()->table('photos')->insert($rows);
+        foreach ([7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20] as $n) {
+            $this->makePhotoFiles(sprintf('fresh-%02d', $n));
+        }
+        $made = $this->countPhotoFolderUse();
+        $sent = fn () => array_column($this->asTopside()->getJson('/api/topside/sites/1')->assertOk()->json('site.photos'), 'id');
+
+        $this->assertSame([407, 408, 409, 410, 411, 412, 413, 414, 415, 419, 420], $sent());
+        $this->assertCount(2, $made[0]->listedFolders);
+
+        // Three more copies arrive, as after an upload.
+        foreach ([16, 17, 18] as $n) {
+            $this->makePhotoFiles(sprintf('fresh-%02d', $n));
+        }
+
+        $this->assertSame([407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418], $sent());
+        $this->assertCount(2, $made);
+        $this->assertCount(2, $made[1]->listedFolders);
+    }
+
+    public function test_the_folder_list_gives_the_same_answers_as_asking_about_each_file(): void
+    {
+        $this->makePhotoFiles('both');
+        $this->makePhotoFiles('web only', false);
+        File::put($this->publicDir . '/assets/img/sites/web/thumb/thumb-only.webp', 'thumb');
+        File::put($this->publicDir . '/assets/img/sites/original.jpg', 'camera original');
+        File::put($this->publicDir . '/assets/img/sites/web/notes.txt', 'a file, but not a copy of a photo');
+        File::makeDirectory($this->publicDir . '/assets/img/sites/web/share');
+        File::put($this->publicDir . '/assets/img/sites/web/share/both.jpg', 'link preview copy');
+
+        $oneByOne = new TopsidePhotoFolders(PHP_INT_MAX);
+        $fromLists = new TopsidePhotoFolders(0);
+        $both = new CountingPhotoFolders(3);
+        $yes = 0;
+        foreach (['web', 'web/thumb', 'web/share', '', '../web', 'nowhere'] as $variant) {
+            foreach (['both.webp', 'web only.webp', 'thumb-only.webp', 'original.webp', 'original.jpg', 'BOTH.webp', 'both.WEBP',
+                'both', '', 'thumb', 'share', 'notes.txt', '.', '..'] as $name) {
+                $expected = isset(SitePhoto::SIZES[$variant]) && str_ends_with($name, '.webp')
+                    && is_file($this->publicDir . '/assets/img/sites/' . $variant . '/' . $name);
+                $yes += (int) $expected;
+                $label = "[$variant] [$name]";
+                $this->assertSame($expected, $oneByOne->has($variant, $name), 'asked one by one ' . $label);
+                $this->assertSame($expected, $fromLists->has($variant, $name), 'from the list ' . $label);
+                $this->assertSame($expected, $both->has($variant, $name), 'some of each ' . $label);
+            }
+        }
+        $this->assertSame(4, $yes); // "both" in two sizes, "web only", "thumb-only"
+        $this->assertCount(3, $both->asked);
+        $this->assertCount(2, $both->listedFolders);
+    }
+
+    public function test_once_the_folders_are_listed_no_single_file_is_asked_about_again(): void
+    {
+        // No files on disk at all: every "yes" below can only come from the list.
+        $folders = new class(3) extends CountingPhotoFolders {
+            protected function namesIn(string $folder): array
+            {
+                $this->listedFolders[] = $folder;
+                return str_ends_with($folder, '/thumb') ? ['.', '..', 'a.webp'] : ['.', '..', 'thumb', 'a.webp', 'b.webp', '123.webp'];
+            }
+        };
+
+        foreach (range(1, 3) as $n) {
+            $this->assertFalse($folders->has('web', 'a.webp'));        // asked one by one: not on disk
+        }
+        foreach (range(1, 50) as $n) {
+            $this->assertTrue($folders->has('web', 'a.webp'));
+            $this->assertTrue($folders->has('web', 'b.webp'));
+            $this->assertTrue($folders->has('web', '123.webp'));
+            $this->assertFalse($folders->has('web', 'c.webp'));
+            $this->assertFalse($folders->has('web', 'thumb'));
+            $this->assertTrue($folders->has('web/thumb', 'a.webp'));
+            $this->assertFalse($folders->has('web/thumb', 'b.webp'));
+        }
+        $this->assertCount(3, $folders->asked);
+        $this->assertCount(2, $folders->listedFolders);
+
+        // The address helper uses the same answers.
+        $this->assertSame('https://divers-hub.com/assets/img/sites/web/b.webp', TopsideUrls::sitePhotoWeb('b.JPG', $folders));
+        $this->assertNull(TopsideUrls::sitePhotoThumb('b.JPG', $folders));
+        $this->assertNull(TopsideUrls::sitePhotoWeb('  ', $folders));
+        $this->assertNull(TopsideUrls::sitePhotoWeb(null, $folders));
+        $this->assertCount(3, $folders->asked);
+        $this->assertCount(2, $folders->listedFolders);
+    }
+
+    public function test_without_a_helper_the_address_of_one_photo_still_asks_the_disk_about_that_file(): void
+    {
+        $this->makePhotoFiles('single', false);
+
+        $this->assertSame('https://divers-hub.com/assets/img/sites/web/single.webp', TopsideUrls::sitePhotoWeb('single.jpg'));
+        $this->assertNull(TopsideUrls::sitePhotoThumb('single.jpg'));
+        $this->assertNull(TopsideUrls::sitePhotoWeb('missing.jpg'));
+    }
+
+    public function test_a_photo_folder_that_is_not_there_means_no_photos_not_an_error(): void
+    {
+        File::deleteDirectory($this->publicDir . '/assets/img/sites');
+        $rows = [];
+        foreach (range(1, 30) as $n) {
+            $rows[] = ['id' => 500 + $n, 'siteId' => 1, 'file' => "gone-$n.jpg"];
+        }
+        $this->db()->table('photos')->insert($rows);
+        $made = $this->countPhotoFolderUse();
+
+        $this->asTopside()->getJson('/api/topside/sites/1')->assertOk()->assertJsonCount(0, 'site.photos');
+        $this->assertCount(1, $made[0]->listedFolders);
+    }
+
     // ------------------------------------------------------------------
     // Addresses
 
@@ -1085,6 +1282,22 @@ class TopsideApiTest extends TestCase
             'departureTime' => '08:30', 'checkInTime' => '07:45', 'tripPrice' => 85, 'tripType' => 'Recreational - 2 Tanks',
             'tags' => null, 'tripFreeSpots' => null, 'siteId' => null, 'siteIdStatus' => null,
         ], $over);
+    }
+
+    /**
+     * From here on every answer gets a photo folder helper that writes down
+     * what it asked the disk. Returns the list they are added to, one per answer.
+     *
+     * @return \ArrayObject<int, CountingPhotoFolders>
+     */
+    private function countPhotoFolderUse(): \ArrayObject
+    {
+        $made = new \ArrayObject();
+        $this->app->bind(TopsidePhotoFolders::class, function () use ($made) {
+            $made[] = $folders = new CountingPhotoFolders();
+            return $folders;
+        });
+        return $made;
     }
 
     /** The web-size copy of a photo, and its thumbnail unless told otherwise, where SitePhoto keeps them. */
@@ -1283,5 +1496,27 @@ class TopsideApiTest extends TestCase
                 'desc' => 'A long ledge with plenty of lobster.  Depth < 60 ft all the way.'] + $blank,
             ['id' => 4, 'name' => 'Another Reef', 'aka' => '', '_hidden' => null, 'level' => 9, 'desc' => '{"ops":[]}'] + $blank,
         ]);
+    }
+}
+
+/** A photo folder helper that writes down every question it puts to the disk. */
+class CountingPhotoFolders extends TopsidePhotoFolders
+{
+    /** @var array<int, string> files asked about one by one */
+    public array $asked = [];
+
+    /** @var array<int, string> folders read whole */
+    public array $listedFolders = [];
+
+    protected function isFile(string $path): bool
+    {
+        $this->asked[] = $path;
+        return parent::isFile($path);
+    }
+
+    protected function namesIn(string $folder): array
+    {
+        $this->listedFolders[] = $folder;
+        return parent::namesIn($folder);
     }
 }

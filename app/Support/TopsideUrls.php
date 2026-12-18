@@ -52,16 +52,21 @@ final class TopsideUrls
         return self::base() . '/assets' . self::encodePath($path) . ($query !== null && $query !== '' ? '?' . $query : '');
     }
 
-    /** Gallery size (max 1600 px wide) of a curated site photo. Null when that copy is not on disk. */
-    public static function sitePhotoWeb(?string $file): ?string
+    /**
+     * Gallery size (max 1600 px wide) of a curated site photo. Null when
+     * that copy is not on disk. An answer with many photos passes one
+     * TopsidePhotoFolders to every call, so the disk is not asked about
+     * each file separately.
+     */
+    public static function sitePhotoWeb(?string $file, ?TopsidePhotoFolders $folders = null): ?string
     {
-        return self::sitePhoto($file, 'web');
+        return self::sitePhoto($file, 'web', $folders);
     }
 
     /** Card size (max 480 px wide) of a curated site photo. Null when that copy is not on disk. */
-    public static function sitePhotoThumb(?string $file): ?string
+    public static function sitePhotoThumb(?string $file, ?TopsidePhotoFolders $folders = null): ?string
     {
-        return self::sitePhoto($file, 'web/thumb');
+        return self::sitePhoto($file, 'web/thumb', $folders);
     }
 
     /**
@@ -70,17 +75,17 @@ final class TopsideUrls
      * no falling back to the camera original (many are over 10 MB, and
      * Topside would put it on a booking page). No copy, no address.
      */
-    private static function sitePhoto(?string $file, string $variant): ?string
+    private static function sitePhoto(?string $file, string $variant, ?TopsidePhotoFolders $folders): ?string
     {
         $file = trim((string) $file);
         if ($file === '' || !isset(SitePhoto::SIZES[$variant])) {
             return null;
         }
-        $relative = SitePhoto::DIR . '/' . $variant . '/' . SitePhoto::stem($file) . '.webp';
-        if (!is_file(public_path('assets/' . $relative))) {
+        $name = SitePhoto::stem($file) . '.webp';
+        if (!($folders ?? new TopsidePhotoFolders())->has($variant, $name)) {
             return null;
         }
-        return self::base() . '/assets' . self::encodePath('/' . $relative);
+        return self::base() . '/assets' . self::encodePath('/' . SitePhoto::DIR . '/' . $variant . '/' . $name);
     }
 
     /** Spaces and the like in a file name must not break the address. Slashes stay. */

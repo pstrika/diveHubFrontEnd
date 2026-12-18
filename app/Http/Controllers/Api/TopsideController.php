@@ -16,6 +16,7 @@ use App\Support\DiveLevel;
 use App\Support\HomeShop;
 use App\Support\SiteLocations;
 use App\Support\TopsideDepartures;
+use App\Support\TopsidePhotoFolders;
 use App\Support\TopsideSettings;
 use App\Support\TopsideUrls;
 use Illuminate\Http\Request;
@@ -526,6 +527,9 @@ class TopsideController extends Controller
      * out, so a camera original is never sent. A caller that shows a photo
      * must show its credit with it.
      *
+     * One TopsidePhotoFolders serves the whole answer, so a trips answer
+     * with hundreds of photos does not ask the disk about each file.
+     *
      * @param Collection<int, Site> $sites
      * @return array<int, array<int, array<string, mixed>>> keyed by site id
      */
@@ -535,6 +539,7 @@ class TopsideController extends Controller
             return [];
         }
         $heroes = $sites->mapWithKeys(fn (Site $s) => [(int) $s->id => (int) $s->heroPhotoId])->all();
+        $folders = app(TopsidePhotoFolders::class);   // a new one for each answer
 
         $out = [];
         foreach (Photo::query()->heroFirst()->whereIn('photos.siteId', array_keys($heroes))->get() as $photo) {
@@ -547,14 +552,14 @@ class TopsideController extends Controller
             if (str_starts_with((string) $photo->file, 'diver_')) {
                 continue;
             }
-            $web = TopsideUrls::sitePhotoWeb($photo->file);
+            $web = TopsideUrls::sitePhotoWeb($photo->file, $folders);
             if ($web === null) {
                 continue;
             }
             $out[$siteId][] = [
                 'id' => (int) $photo->id,
                 'url' => $web,
-                'thumb_url' => TopsideUrls::sitePhotoThumb($photo->file),
+                'thumb_url' => TopsideUrls::sitePhotoThumb($photo->file, $folders),
                 'credit' => self::text($photo->credit),
                 'caption' => self::text($photo->desc),
                 'is_hero' => $heroes[$siteId] > 0 && $heroes[$siteId] === (int) $photo->id,
