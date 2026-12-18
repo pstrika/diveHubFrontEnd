@@ -87,6 +87,68 @@ class TopsideDeparturesTest extends TestCase
         $this->assertSame(1, $out[0]['sample_names'][0]['count']);
     }
 
+    public function test_alike_trips_that_name_no_boat_are_all_counted_because_they_may_be_two_boats(): void
+    {
+        // The trips route sends every one of these, so the departure must count every one.
+        $noBoat = ['boat_id' => null, 'boat_name' => null, 'tripName' => 'Night Dive', 'departureTime' => '18:30'];
+        $out = TopsideDepartures::group([
+            $this->trip('2026-12-05', $noBoat),
+            $this->trip('2026-12-05', $noBoat),
+            $this->trip('2026-12-05', ['boat_id' => 0, 'boat_name' => '  '] + $noBoat),   // no boat written another way
+            $this->trip('2026-12-06', $noBoat),
+        ]);
+
+        $this->assertCount(1, $out);
+        $this->assertNull($out[0]['boat_id']);
+        $this->assertNull($out[0]['boat_name']);
+        $this->assertSame(4, $out[0]['occurrences']);
+        $this->assertSame(3, $out[0]['weekdays']['sat']);
+        $this->assertSame(1, $out[0]['weekdays']['sun']);
+        $this->assertSame(1, $out[0]['names_distinct']);
+        $this->assertSame(['name' => 'Night Dive', 'count' => 4], $out[0]['sample_names'][0]);
+    }
+
+    public function test_a_boat_known_only_by_name_still_counts_a_trip_listed_twice_once(): void
+    {
+        $named = ['boat_id' => null, 'boat_name' => 'Sea Mi Amor'];
+        $out = TopsideDepartures::group([
+            $this->trip('2026-12-05', $named),
+            $this->trip('2026-12-05', ['boat_name' => 'SEA MI AMOR '] + $named),
+        ]);
+
+        $this->assertCount(1, $out);
+        $this->assertSame(1, $out[0]['occurrences']);
+    }
+
+    public function test_broken_text_in_a_name_kind_of_trip_or_boat_is_cleaned_so_the_answer_can_be_written_as_json(): void
+    {
+        $broken = "Night \xC3\x28 Dive \xFF";   // bytes that are not valid UTF-8
+        $out = TopsideDepartures::group([
+            $this->trip('2026-12-05', ['tripName' => $broken, 'tripType' => "Rec \xE2\x82", 'boat_id' => null, 'boat_name' => "Peli\xF0can"]),
+            $this->trip('2026-12-06', ['tripName' => $broken, 'tripType' => "Rec \xE2\x82", 'boat_id' => null, 'boat_name' => "Peli\xF0can"]),
+        ]);
+
+        $this->assertCount(1, $out);
+        $this->assertSame(2, $out[0]['occurrences']);
+        foreach ([$out[0]['boat_name'], $out[0]['trip_type'], $out[0]['sample_names'][0]['name']] as $text) {
+            $this->assertTrue(mb_check_encoding($text, 'UTF-8'), 'still broken: ' . bin2hex((string) $text));
+        }
+        $this->assertStringStartsWith('Night ', $out[0]['sample_names'][0]['name']);
+        $this->assertStringStartsWith('Peli', $out[0]['boat_name']);
+        $this->assertStringStartsWith('Rec', $out[0]['trip_type']);
+        // The real proof: this is what the route does with it.
+        $this->assertIsString(json_encode($out, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_text_is_trimmed_and_nothing_readable_is_null(): void
+    {
+        $this->assertSame('Pelican', TopsideDepartures::text('  Pelican '));
+        $this->assertNull(TopsideDepartures::text('   '));
+        $this->assertNull(TopsideDepartures::text(null));
+        $this->assertNull(TopsideDepartures::text(['not', 'text']));
+        $this->assertSame('105', TopsideDepartures::text(105));
+    }
+
     public function test_price_kind_of_trip_and_check_in_are_the_most_common_in_the_group(): void
     {
         $out = TopsideDepartures::group([

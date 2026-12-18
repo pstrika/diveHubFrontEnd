@@ -553,10 +553,71 @@ class TopsideApiTest extends TestCase
             ->assertJsonPath('count', 2)
             ->assertJsonPath('trips.0.boat_id', null)
             ->assertJsonPath('trips.0.boat_name', null);
-        // As a departure they are one time with no boat, counted once.
+        // As a departure they are one time with no boat, and both are counted there too.
         $this->asTopside()->getJson('/api/topside/operators/7/departures')->assertOk()
             ->assertJsonCount(1, 'departures')
-            ->assertJsonPath('departures.0.occurrences', 1);
+            ->assertJsonPath('departures.0.boat_id', null)
+            ->assertJsonPath('departures.0.boat_name', null)
+            ->assertJsonPath('departures.0.occurrences', 2);
+    }
+
+    public function test_departures_and_trips_count_the_same_trips_with_and_without_a_boat(): void
+    {
+        $noBoat = ['boatId' => null, 'boatName' => null, 'tripName' => 'Night Dive', 'departureTime' => '18:30'];
+        $rows = [];
+        foreach ([1, 2, 3] as $n) {
+            $date = now()->addDays($n)->toDateString();
+            $rows[] = $this->tripRow($date, $noBoat);
+            $rows[] = $this->tripRow($date, $noBoat);                       // no boat, listed twice: may be two boats
+            $rows[] = $this->tripRow($date, ['tripName' => 'Captain Dan']);
+            $rows[] = $this->tripRow($date, ['tripName' => 'Captain Dan']); // one boat, listed twice: once
+        }
+        $this->db()->table('trips')->insert($rows);
+
+        $from = now()->toDateString();
+        $to = now()->addDays(60)->toDateString();
+        $trips = $this->asTopside()->getJson("/api/topside/operators/7/trips?from=$from&to=$to")->assertOk()
+            ->assertJsonPath('count', 9)
+            ->json('trips');
+        $departures = $this->asTopside()->getJson('/api/topside/operators/7/departures?days=60')->assertOk()
+            ->assertJsonPath('trips_read', 12)
+            ->assertJsonCount(2, 'departures')
+            ->json('departures');
+
+        $listed = ['none' => 0, 'boat' => 0];
+        foreach ($trips as $trip) {
+            $listed[$trip['boat_id'] === null && $trip['boat_name'] === null ? 'none' : 'boat']++;
+        }
+        $seen = ['none' => 0, 'boat' => 0];
+        foreach ($departures as $departure) {
+            $seen[$departure['boat_id'] === null && $departure['boat_name'] === null ? 'none' : 'boat'] += $departure['occurrences'];
+            $this->assertSame($departure['occurrences'], array_sum($departure['weekdays']));
+        }
+        $this->assertSame(['none' => 6, 'boat' => 3], $listed);
+        $this->assertSame($listed, $seen);
+    }
+
+    public function test_broken_text_in_a_trip_does_not_stop_departures_or_trips_from_answering(): void
+    {
+        $date = now()->addDays(1)->toDateString();
+        $this->db()->table('trips')->insert([
+            $this->tripRow($date, ['tripName' => "Night \xC3\x28 Dive", 'tripType' => "Rec \xE2\x82", 'boatId' => null, 'boatName' => "Sea \xFF Mi Amor"]),
+            $this->tripRow($date, ['tripName' => "Wreck \xF0\x9F", 'tripType' => "\xFF"]),
+        ]);
+
+        $departures = $this->asTopside()->getJson('/api/topside/operators/7/departures')->assertOk()
+            ->assertJsonPath('trips_read', 2)
+            ->assertJsonCount(2, 'departures')
+            ->json('departures');
+        $byBoat = collect($departures)->keyBy(fn ($d) => $d['boat_id'] ?? 'none');
+        $this->assertSame('Pelican', $byBoat[1]['boat_name']);
+        $this->assertStringStartsWith('Wreck', $byBoat[1]['sample_names'][0]['name']);
+        $this->assertStringStartsWith('Sea ', $byBoat['none']['boat_name']);
+        $this->assertStringEndsWith(' Mi Amor', $byBoat['none']['boat_name']);
+        $this->assertStringStartsWith('Rec', $byBoat['none']['trip_type']);
+        $this->assertStringStartsWith('Night ', $byBoat['none']['sample_names'][0]['name']);
+
+        $this->asTopside()->getJson('/api/topside/operators/7/trips')->assertOk()->assertJsonPath('count', 2);
     }
 
     public function test_the_trips_window_is_at_most_120_days_and_bad_dates_fall_back_to_the_defaults(): void

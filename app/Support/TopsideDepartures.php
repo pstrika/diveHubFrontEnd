@@ -69,13 +69,18 @@ class TopsideDepartures
             }
 
             $g = &$groups[$key];
-            // The same trip listed twice for one date, time and boat counts once.
-            $seen = $date . '|' . mb_strtolower((string) $name);
-            if (isset($g['_seen'][$seen])) {
-                unset($g);
-                continue;
+            // The same trip listed twice for one date, time and boat counts
+            // once. Only when the boat is known: one boat cannot leave twice
+            // at one time, but two rows that name no boat may be two boats.
+            // The trips route follows the same rule, so the two agree.
+            if ($boatId !== null || $boatName !== null) {
+                $seen = $date . '|' . mb_strtolower((string) $name);
+                if (isset($g['_seen'][$seen])) {
+                    unset($g);
+                    continue;
+                }
+                $g['_seen'][$seen] = true;
             }
-            $g['_seen'][$seen] = true;
             $g['occurrences']++;
             $g['first_date'] = min($g['first_date'], $date);
             $g['last_date'] = max($g['last_date'], $date);
@@ -144,10 +149,17 @@ class TopsideDepartures
         return $stamp === false ? null : date('Y-m-d', $stamp);
     }
 
-    /** Trimmed text, or null when empty. */
+    /**
+     * Trimmed text, or null when empty. Bytes that are not valid UTF-8 are
+     * replaced, as the controller does for every other route: a broken
+     * name would otherwise fail the whole answer when it is written as JSON.
+     */
     public static function text($value): ?string
     {
-        $value = trim((string) $value);
+        if ($value === null || !is_scalar($value)) {
+            return null;
+        }
+        $value = trim(mb_scrub((string) $value));
         return $value === '' ? null : $value;
     }
 
