@@ -36,7 +36,7 @@ Only a caller that sends `Authorization: Bearer <the token>`. It is one machine 
 | `GET /api/topside/operators/{id}` | One shop: name, address, phone, email, website, waiver link, marina addresses, hours, logo, which gases it fills, and its active `/go/` code if it has one. |
 | `GET /api/topside/operators/{id}/boats` | The shop's boats: name, type, capacity, technical capacity. |
 | `GET /api/topside/operators/{id}/trip-patterns?days=60` | The shop's trips from `days` back to `days` ahead (7 to 180), grouped into patterns. |
-| `GET /api/topside/sites?search=wreck` | Up to 20 visible dive sites by name or other name: type, depths in feet, position, page address, and up to four photos each with its credit. |
+| `GET /api/topside/sites?search=wreck` | Up to 20 visible dive sites by name or other name: type, depths in feet, level (0 to 4, the same scale as a diver's level) with its name, a plain description of up to 400 characters, position, page address, and up to four photos each with its credit. |
 
 What a shop corrected about itself in the shop portal wins over the scraped row, the same as on its public page (`operator_profiles`, `operator_boat_overrides`). That is laid over in memory and never saved.
 
@@ -73,7 +73,7 @@ Users, shop admins, emails of divers, anything from the logbook, and the scrape 
 ## Tests
 
 - `tests/Unit/TopsideTripPatternsTest.php`: the grouping, 7 tests.
-- `tests/Feature/TopsideApiTest.php`: the routes, 13 tests, against an in-memory database that stands in for the trips database. Covers: off without a token, wrong token refused, POST and DELETE refused, search, `%` treated as a plain character, the shop's own corrections winning and never being written back, another shop's boats and trips never leaking, the `days` limits, hidden sites never returned.
+- `tests/Feature/TopsideApiTest.php`: the routes, 14 tests, against an in-memory database that stands in for the trips database. Covers: off without a token, wrong token refused, POST and DELETE refused, search, `%` treated as a plain character, the shop's own corrections winning and never being written back, another shop's boats and trips never leaking, the `days` limits, hidden sites never returned.
 
 Run with `php vendor/bin/phpunit tests/Unit/TopsideTripPatternsTest.php` and `php vendor/bin/phpunit tests/Feature/TopsideApiTest.php` (an `APP_KEY` must be set).
 

@@ -88,6 +88,8 @@ class TopsideApiTest extends TestCase
             foreach (['name', 'aka', 'slug', 'type', 'gpsLat', 'gpsLon', 'location'] as $c) {
                 $t->string($c)->nullable();
             }
+            $t->text('desc')->nullable();
+            $t->integer('level')->nullable();
             $t->integer('maxDepth')->nullable();
             $t->integer('avgDepth')->nullable();
             $t->tinyInteger('_hidden')->nullable()->default(0);
@@ -122,8 +124,9 @@ class TopsideApiTest extends TestCase
             ['id' => 2, 'name' => 'Someone Elses Boat', 'type' => 'Dive boat', 'capacity' => 6, 'operatorId' => 8],
         ]);
         $db->table('sites')->insert([
-            ['name' => 'Captain Dan Wreck', 'aka' => 'The Dan', 'slug' => 'captain-dan', 'type' => 'wreck', 'maxDepth' => 110, 'avgDepth' => 90, '_hidden' => 0],
-            ['name' => 'Secret Wreck', 'aka' => null, 'slug' => 'secret', 'type' => 'wreck', 'maxDepth' => 60, 'avgDepth' => 50, '_hidden' => 1],
+            ['name' => 'Captain Dan Wreck', 'aka' => 'The Dan', 'slug' => 'captain-dan', 'type' => 'wreck', 'maxDepth' => 110, 'avgDepth' => 90, '_hidden' => 0,
+                'level' => 1, 'desc' => json_encode(['ops' => [['insert' => "A 175 foot tender sunk as a reef.\n\n" . str_repeat('Lots of life on the deck. ', 40)]]])],
+            ['name' => 'Secret Wreck', 'aka' => null, 'slug' => 'secret', 'type' => 'wreck', 'maxDepth' => 60, 'avgDepth' => 50, '_hidden' => 1, 'level' => 9, 'desc' => null],
         ]);
     }
 
@@ -279,5 +282,18 @@ class TopsideApiTest extends TestCase
 
         $this->assertStringContainsString('dan-1', $response->json('sites.0.photos.0.url'));
         $this->assertStringNotContainsString('elsewhere', $response->getContent());
+    }
+
+    public function test_a_site_carries_its_level_and_a_short_plain_description(): void
+    {
+        $site = $this->asTopside()->getJson('/api/topside/sites?search=captain')->assertOk()
+            ->assertJsonPath('sites.0.level', 1)
+            ->assertJsonPath('sites.0.level_name', 'Advanced Open Water')
+            ->json('sites.0');
+
+        $this->assertStringStartsWith('A 175 foot tender sunk as a reef. Lots of life', $site['description']);
+        $this->assertLessThanOrEqual(403, mb_strlen($site['description']));
+        $this->assertStringEndsWith('...', $site['description']);
+        $this->assertStringNotContainsString('ops', $site['description']);
     }
 }

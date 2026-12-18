@@ -10,6 +10,7 @@ use App\Models\Photo;
 use App\Models\ReferralCode;
 use App\Models\Site;
 use App\Models\Trip;
+use App\Support\DiveLevel;
 use App\Support\HomeShop;
 use App\Support\SitePhoto;
 use App\Support\TopsideTripPatterns;
@@ -160,6 +161,10 @@ class TopsideController extends Controller
                 'type' => $s->type,
                 'max_depth_ft' => $s->maxDepth !== null ? (int) $s->maxDepth : null,
                 'avg_depth_ft' => $s->avgDepth !== null ? (int) $s->avgDepth : null,
+                // 0 to 4, the same scale as a diver's level (App\Support\DiveLevel).
+                'level' => DiveLevel::isValid($s->level) ? (int) $s->level : null,
+                'level_name' => DiveLevel::isValid($s->level) ? DiveLevel::name($s->level) : null,
+                'description' => self::shortText($s->getPlainTextDesc()),
                 'latitude' => $s->decimalLatitude(),
                 'longitude' => $s->decimalLongitude(),
                 'url' => $s->publicUrl(),
@@ -249,6 +254,21 @@ class TopsideController extends Controller
     private static function assetUrl(?string $path): ?string
     {
         return $path ? asset('assets') . $path : null;
+    }
+
+    /** Plain text, one paragraph, at most 400 characters, cut at a word. Null when there is nothing. */
+    private static function shortText(?string $text): ?string
+    {
+        $text = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) $text)));
+        if ($text === '') {
+            return null;
+        }
+        if (mb_strlen($text) <= 400) {
+            return $text;
+        }
+        $cut = mb_substr($text, 0, 400);
+        $space = mb_strrpos($cut, ' ');
+        return rtrim($space > 200 ? mb_substr($cut, 0, $space) : $cut, " ,.;:") . '...';
     }
 
     private static function flag($value): ?bool
