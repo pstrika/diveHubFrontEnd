@@ -204,6 +204,18 @@ The design (step A) asks for Divers Hub fixes before sign-in goes to production.
 
 On the slot this is contained by the allow list: only team accounts can share.
 
+## Security review (2026-12-19) and the state of each finding
+
+An independent review of both halves found no way to take over an account as built. What it found, and what was done:
+
+| # | Finding | State |
+|---|---|---|
+| H1 | The exchange sent `email_confirmed` and `phone_checked`, and the screen said "checked by Divers Hub", for an email or phone changed on the profile page without a check (the page does not clear `email_verified_at` or `phone_verified_at`). With linking switched on in Topside, someone could set their email to another person's and be linked to that person's customer record | **Fixed here.** `email_confirmed` is always `false`, `phone_checked` is not sent and the screen never says "checked", behind `TopsideSignInApiController::CONFIRMATIONS_TRUSTED`. Turn it on only once design step A ships (clear each stamp on every change, the Google and Apple attach rule) |
+| H2 | The screen shows a listing's own name as a listed operator when Topside names it, and a Topside manager can link an operator to any listing without proof they run it | **Fixed in Topside.** Topside now always sends `hub_operator` empty, so this screen shows Topside's name marked "(not a Divers Hub listed operator)". Nothing changed here. A blocker for operator sign-up |
+| H3 | The exchange was limited to 60 a minute per internet address, and every sign-in comes from Topside's one server | **Fixed here.** A correctly signed call counts against this server's client, 600 a minute; anything else stays at 60 a minute per address |
+| H4 | Two bookings by one diver at once could fail on Topside's unique index | **Fixed in Topside.** Nothing here |
+| H5 | A link started by someone else and finished by the diver lands its code in the diver's browser; for 60 seconds, anyone who can read that address could finish the sign-in in the starter's browser | **Not changed in code.** It comes with this kind of sign-in; the screen naming the operator is the defence. The step 3 hand checklist must confirm "Web server logging" is off on Divers Hub and on both Topside sites |
+
 ## Before production
 
 - Step A above.
