@@ -60,7 +60,9 @@ class UserController extends Controller
             'name'=>'required',
         ]);
 
-        $attributes = request()->all();
+        // Only the fields the profile form edits. Never request()->all(): the model allows role_id, password,
+        // google_id and phone_verified_at, so taking everything let any signed-in user set those.
+        $attributes = request()->only(['name', 'email', 'phone', 'location', 'picture']);
 
         if (env('IS_DEMO') && in_array($user->id, [1, 2, 3])){
             
