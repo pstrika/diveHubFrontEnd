@@ -18,6 +18,10 @@ class EventServiceProvider extends ServiceProvider
         Registered::class => [
             SendEmailVerificationNotification::class,
         ],
+        // When the session's last real sign-in was, for "Sign in with Divers Hub" (docs/app-api/TOPSIDE-SIGNIN.md).
+        \Illuminate\Auth\Events\Login::class => [
+            \App\Listeners\RecordSignInTime::class,
+        ],
         // Sign in with Apple (2026-10-19): the socialiteproviders/apple driver.
         \SocialiteProviders\Manager\SocialiteWasCalled::class => [
             \SocialiteProviders\Apple\AppleExtendSocialite::class . '@handle',

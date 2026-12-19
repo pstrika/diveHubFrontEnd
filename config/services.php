@@ -213,4 +213,15 @@ return [
         'allowed_operator_ids' => env('TOPSIDE_ALLOWED_OPERATOR_IDS'),
     ],
 
+    // "Sign in with Divers Hub" on Topside booking pages
+    // (docs/app-api/TOPSIDE-SIGNIN.md). Like the block above, these are read
+    // from the environment on every request (App\Support\TopsideSignInSettings);
+    // only automated tests read them from here.
+    'topside_signin' => [
+        'secret' => env('TOPSIDE_SIGNIN_SECRET'),
+        'client' => env('TOPSIDE_SIGNIN_CLIENT'),
+        'return_url' => env('TOPSIDE_SIGNIN_RETURN_URL'),
+        'allowed_user_ids' => env('TOPSIDE_SIGNIN_ALLOWED_USER_IDS'),
+    ],
+
 ];

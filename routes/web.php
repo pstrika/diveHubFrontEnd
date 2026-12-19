@@ -775,6 +775,17 @@ Route::get('sign-in', [SessionsController::class, 'create'])->name('login');
 Route::get('app/login', [App\Http\Controllers\AppAuthController::class, 'login'])->middleware(['auth', 'logbook'])->name('AppLogin');
 Route::post('sign-in', [SessionsController::class, 'store']);
 
+// "Sign in with Divers Hub" on Topside booking pages (docs/app-api/TOPSIDE-SIGNIN.md).
+// 404 until TOPSIDE_SIGNIN_* are set. 'topside.signin' also does the work of 'auth'
+// (see TopsideSignInGate for why): ':authorize' checks and holds Topside's signed
+// address, then sends a signed-out visitor to sign in and back.
+Route::middleware(['throttle:20,1', 'topside.signin:authorize', 'logbook'])
+    ->get('topside/authorize', [App\Http\Controllers\TopsideSignInController::class, 'show'])->name('TopsideSignIn.authorize');
+Route::middleware(['throttle:20,1', 'topside.signin', 'logbook'])->group(function () {
+    Route::post('topside/authorize', [App\Http\Controllers\TopsideSignInController::class, 'decide'])->name('TopsideSignIn.decide');
+    Route::post('topside/authorize/switch', [App\Http\Controllers\TopsideSignInController::class, 'switchUser'])->name('TopsideSignIn.switch');
+});
+
 Route::post('sign-out', [SessionsController::class, 'destroy'])->name('logout');
 // Guest to sign up in one hop. Guests are logged in as the shared guest user, so
 // this logs them out first, then redirects to the register page. Every

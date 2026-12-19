@@ -133,3 +133,10 @@ Route::middleware(['throttle:topside', 'topside'])->withoutMiddleware('throttle:
     Route::get('/sites', [$t, 'sites']);
     Route::get('/sites/{id}', [$t, 'site'])->where('id', $id);
 });
+
+// "Sign in with Divers Hub": Topside's server swaps a one-time code for what
+// the diver agreed to share (docs/app-api/TOPSIDE-SIGNIN.md). 404 until
+// TOPSIDE_SIGNIN_* are set; signed with the signing secret, never the read
+// token above.
+Route::middleware(['throttle:60,1', 'topside.signin:exchange'])->withoutMiddleware('throttle:api')
+    ->post('/topside-signin/exchange', [\App\Http\Controllers\Api\TopsideSignInApiController::class, 'exchange']);

@@ -77,6 +77,13 @@ class AccountDeleter
                 DB::table($t)->where('user_id', $id)->delete();
             }
             DB::table('personal_access_tokens')->where('tokenable_type', User::class)->where('tokenable_id', $id)->delete();
+            // "Sign in with Divers Hub" (docs/app-api/TOPSIDE-SIGNIN.md). Their
+            // migration is run by hand after a deploy, so they may not be there yet.
+            foreach (['topside_signin_codes', 'topside_diver_refs', 'topside_shares'] as $t) {
+                if (\Illuminate\Support\Facades\Schema::hasTable($t)) {
+                    DB::table($t)->where('user_id', $id)->delete();
+                }
+            }
         });
 
         $trips = DB::connection('mysql_trips');

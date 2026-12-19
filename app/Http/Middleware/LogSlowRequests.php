@@ -29,7 +29,9 @@ class LogSlowRequests
         Log::warning('Slow request', [
             'seconds' => round($took, 1),
             'method' => $request->method(),
-            'url' => $request->fullUrl(),
+            // "Sign in with Divers Hub" addresses name the operator a diver is
+            // booking with: never write that beside who they are.
+            'url' => $request->is('topside/*') ? $request->url() : $request->fullUrl(),
             'status' => method_exists($response, 'getStatusCode') ? $response->getStatusCode() : null,
             'ua' => substr((string) $request->userAgent(), 0, 160),
             'ip' => $request->ip(),

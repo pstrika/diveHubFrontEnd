@@ -72,6 +72,7 @@ class Kernel extends HttpKernel
         // need the real thing, not that override.
         'auth.api' => \Illuminate\Auth\Middleware\Authenticate::class,
         'topside' => \App\Http\Middleware\TopsideToken::class,
+        'topside.signin' => \App\Http\Middleware\TopsideSignInGate::class,
         'auth.basic' => \Illuminate\Auth\Middleware\AuthenticateWithBasicAuth::class,
         'cache.headers' => \Illuminate\Http\Middleware\SetCacheHeaders::class,
         'can' => \Illuminate\Auth\Middleware\Authorize::class,

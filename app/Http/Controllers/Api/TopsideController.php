@@ -62,6 +62,10 @@ class TopsideController extends Controller
             'service' => 'divers-hub',
             'api' => 2,
             'public_url' => TopsideUrls::base(),
+            // Which client "Sign in with Divers Hub" answers to here
+            // ('topside-test' on the slot, 'topside' on production), or null
+            // while it is off. A Topside site checks it matches its own kind.
+            'signin_client' => \App\Support\TopsideSignInSettings::enabled() ? \App\Support\TopsideSignInSettings::client() : null,
         ]);
     }
 

@@ -103,7 +103,7 @@ class TopsideApiTest extends TestCase
     public function test_ping_says_connected_and_names_the_public_address(): void
     {
         $this->asTopside()->getJson(self::SLOT . '/api/topside/ping')->assertOk()
-            ->assertExactJson(['ok' => true, 'service' => 'divers-hub', 'api' => 2, 'public_url' => 'https://divers-hub.com']);
+            ->assertExactJson(['ok' => true, 'service' => 'divers-hub', 'api' => 2, 'public_url' => 'https://divers-hub.com', 'signin_client' => null]);
     }
 
     public function test_outside_tests_the_token_and_the_allow_list_come_from_the_environment_not_from_cached_config(): void
@@ -147,7 +147,7 @@ class TopsideApiTest extends TestCase
     public function test_the_routes_have_their_own_request_limit_counted_per_token(): void
     {
         foreach (Route::getRoutes() as $route) {
-            if (str_starts_with($route->uri(), 'api/topside')) {
+            if (str_starts_with($route->uri(), 'api/topside/')) {
                 $middleware = $route->gatherMiddleware();
                 $this->assertContains('throttle:topside', $middleware, $route->uri());
                 $this->assertNotContains('throttle:api', $middleware, $route->uri());
