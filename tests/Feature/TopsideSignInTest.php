@@ -522,6 +522,23 @@ class TopsideSignInTest extends TestCase
         $this->exchange($code, $verifier)->assertOk();
     }
 
+    /**
+     * Review finding H3. Every exchange comes from Topside's one server, so a limit per internet
+     * address would make all operators' sign-ins share 60 a minute. A correctly signed call counts
+     * against this server's client, 600 a minute; anything else stays at 60 a minute per address.
+     */
+    public function test_signed_exchanges_are_not_held_to_sixty_a_minute_but_unsigned_ones_are(): void
+    {
+        for ($i = 0; $i < 61; $i++) {
+            $body = json_encode(['code' => str_repeat('a', 43), 'verifier' => str_repeat('b', 43), 'operator' => self::OPERATOR, 'ts' => now()->getTimestamp()]);
+            $this->postRaw($body, TopsideSignature::sign("v1\n" . $body, self::SECRET))->assertStatus(400)->assertJson(['error' => 'invalid_code']);
+        }
+        for ($i = 0; $i < 60; $i++) {
+            $this->postRaw('{}', str_repeat('0', 64))->assertStatus(401);
+        }
+        $this->postRaw('{}', str_repeat('0', 64))->assertStatus(429);
+    }
+
     public function test_a_malformed_exchange_body_is_a_bad_request(): void
     {
         $body = json_encode(['code' => 'short', 'verifier' => 'x', 'operator' => self::OPERATOR, 'ts' => now()->getTimestamp()]);

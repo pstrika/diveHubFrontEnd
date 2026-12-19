@@ -123,7 +123,7 @@ Only items the screen offered are kept from `share[]`; anything else posted is i
 
 ### 3. Exchange (server to server)
 
-`POST /api/topside-signin/exchange`, limited to 60 a minute. The shared read token (`TOPSIDE_API_TOKEN`) is not accepted here.
+`POST /api/topside-signin/exchange`. A correctly signed call counts against this server's client, 600 a minute, because every exchange comes from Topside's one server; any other call is limited to 60 a minute per internet address (`throttle:topside-signin`, `RouteServiceProvider`). The shared read token (`TOPSIDE_API_TOKEN`) is not accepted here.
 
 Headers: `Content-Type: application/json`, `X-Topside-Signature: <hex>`.
 
@@ -172,7 +172,7 @@ Errors (always JSON, `Cache-Control: no-store`):
 | 401 | `{"error":"unauthorized"}` | Signature missing or wrong, body too long, `ts` missing or more than 5 minutes off |
 | 400 | `{"error":"bad_request"}` | Body not JSON, or `code`, `verifier` or `operator` malformed |
 | 400 | `{"error":"invalid_code"}` | Unknown, used, expired or another server's code; wrong verifier; wrong operator; account gone or no longer allowed. One answer for all of these |
-| 429 | | Over the limit |
+| 429 | | Over the limit. Topside logs the status of every answer that is not 200 |
 
 ### 4. Ping
 

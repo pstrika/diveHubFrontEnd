@@ -76,7 +76,8 @@ class TopsideSignInGate
         return $next($request);
     }
 
-    private static function exchangeSigned(Request $request): bool
+    /** True when sign-in is on and the exchange body carries a good signature and a fresh ts. */
+    public static function exchangeSigned(Request $request): bool
     {
         $body = (string) $request->getContent();
         $given = strtolower(trim((string) $request->header(self::SIGNATURE_HEADER)));

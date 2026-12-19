@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Http\Middleware\TopsideToken;
+use App\Http\Middleware\TopsideSignInGate;
+use App\Support\TopsideSignInSettings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
@@ -82,6 +84,18 @@ class RouteServiceProvider extends ServiceProvider
                 return Limit::perMinute(600)->by('topside|token|' . hash('sha256', (string) $request->bearerToken()));
             }
             return Limit::perMinute(60)->by('topside|refused|' . $request->ip());
+        });
+
+        // "Sign in with Divers Hub" exchange (docs/app-api/TOPSIDE-SIGNIN.md).
+        // Every exchange comes from Topside's one server, so a limit per
+        // address would have all operators' sign-ins share 60 a minute
+        // (review finding H3). A correctly signed call counts against this
+        // server's client, 600 a minute; anything else 60 a minute per address.
+        RateLimiter::for('topside-signin', function (Request $request) {
+            if (TopsideSignInSettings::enabled() && TopsideSignInGate::exchangeSigned($request)) {
+                return Limit::perMinute(600)->by('topside-signin|signed|' . TopsideSignInSettings::client());
+            }
+            return Limit::perMinute(60)->by('topside-signin|refused|' . $request->ip());
         });
     }
 }
