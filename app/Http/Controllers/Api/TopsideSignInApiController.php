@@ -27,6 +27,15 @@ use Illuminate\Support\Facades\DB;
  */
 class TopsideSignInApiController extends Controller
 {
+    /**
+     * Whether email_verified_at and phone_verified_at can be passed on as
+     * "confirmed" and "checked". Not yet: the profile page changes the email
+     * and phone without clearing them, and Google and Apple attach by email
+     * without checking it (design step A, review finding H1). Until step A
+     * ships, email_confirmed is always false and phone_checked is not sent.
+     */
+    public const CONFIRMATIONS_TRUSTED = false;
+
     public function exchange(Request $request)
     {
         $data = json_decode((string) $request->getContent(), true);
@@ -60,14 +69,16 @@ class TopsideSignInApiController extends Controller
                 'operator' => $row->operator_ref,
                 'name' => trim((string) $user->name),
                 'email' => trim((string) $user->email),
-                'email_confirmed' => $user->email_verified_at !== null,
+                'email_confirmed' => self::CONFIRMATIONS_TRUSTED && $user->email_verified_at !== null,
             ];
             $shared = ['name', 'email'];
 
             $phone = trim((string) $user->phone);
             if (in_array('phone', $fields, true) && $phone !== '') {
                 $body['phone'] = $phone;
-                $body['phone_checked'] = $user->phone_verified_at !== null;
+                if (self::CONFIRMATIONS_TRUSTED) {
+                    $body['phone_checked'] = $user->phone_verified_at !== null;
+                }
                 $shared[] = 'phone';
             }
             if (in_array('level', $fields, true) && $user->certLevel !== null && DiveLevel::isValid($user->certLevel)) {

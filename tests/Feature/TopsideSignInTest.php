@@ -278,7 +278,8 @@ class TopsideSignInTest extends TestCase
             ->assertSee('Signed in as Maria Lopez.')
             ->assertSee('Share your details with Dixie Divers (not a Divers Hub listed operator) for this booking?')
             ->assertSee('maria@example.com')
-            ->assertSee('5551234567 (checked by Divers Hub)')
+            ->assertSee('5551234567')
+            ->assertDontSee('checked by Divers Hub')
             ->assertSee('Advanced Open Water')
             ->assertSee('Share and continue')
             ->assertSee("No thanks, I'll type it", false)
@@ -381,9 +382,8 @@ class TopsideSignInTest extends TestCase
             'operator' => self::OPERATOR,
             'name' => 'Maria Lopez',
             'email' => 'maria@example.com',
-            'email_confirmed' => true,
+            'email_confirmed' => false, // not passed on until design step A (finding H1)
             'phone' => '5551234567',
-            'phone_checked' => true,
             'shared' => ['name', 'email', 'phone'],
         ], $answer);
         $this->assertArrayNotHasKey('level', $answer, 'no level unless ticked');
@@ -403,7 +403,33 @@ class TopsideSignInTest extends TestCase
         $this->assertSame(['name', 'email', 'level'], $answer['shared']);
 
         [$code, $verifier] = $this->share($this->maria, ['phone']);
-        $this->assertFalse($this->exchange($code, $verifier)->json('phone_checked'));
+        $this->assertArrayNotHasKey('phone_checked', $this->exchange($code, $verifier)->json());
+    }
+
+    /**
+     * Review finding H1. The profile page changes the email and phone without clearing
+     * email_verified_at or phone_verified_at (design step A is not built), so neither stamp
+     * says anything about the address or number on the account now. Until step A ships the
+     * exchange always says email_confirmed false, never sends phone_checked, and the screen
+     * never calls a phone checked.
+     */
+    public function test_confirmations_are_never_passed_on_while_the_profile_can_change_them_unchecked(): void
+    {
+        $this->signedIn($this->maria)->post('/user-profile', [
+            'name' => 'Maria Lopez', 'email' => 'victim@example.com', 'phone' => '5550000000', 'location' => 'Key Largo',
+        ]);
+        $this->maria->refresh();
+        $this->assertSame('victim@example.com', $this->maria->email);
+        $this->assertNotNull($this->maria->email_verified_at, 'the profile page still keeps the old stamp');
+
+        $this->signedIn($this->maria)->get($this->authorizeUrl())
+            ->assertOk()->assertSee('5550000000')->assertDontSee('checked by Divers Hub');
+
+        $answer = $this->shareAndExchange($this->maria, ['phone']);
+        $this->assertSame('victim@example.com', $answer['email']);
+        $this->assertFalse($answer['email_confirmed']);
+        $this->assertSame('5550000000', $answer['phone']);
+        $this->assertArrayNotHasKey('phone_checked', $answer);
     }
 
     public function test_the_history_row_is_written_by_the_exchange(): void
@@ -650,6 +676,8 @@ class TopsideSignInTest extends TestCase
             $t->string('phone')->nullable();
             $t->timestamp('phone_verified_at')->nullable();
             $t->integer('certLevel')->nullable();
+            $t->string('location')->nullable();
+            $t->string('picture')->nullable();
             $t->string('remember_token')->nullable();
             $t->timestamp('last_seen_at')->nullable();
             $t->boolean('pinch_zoom_enabled')->default(false);

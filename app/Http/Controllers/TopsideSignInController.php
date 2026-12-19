@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Api\TopsideSignInApiController;
 use App\Listeners\RecordSignInTime;
 use App\Models\Operator;
 use App\Models\OperatorProfile;
@@ -202,7 +203,7 @@ class TopsideSignInController extends Controller
         if ($phone !== '') {
             $offer['phone'] = [
                 'label' => 'Phone',
-                'detail' => $phone . ($user->phone_verified_at ? ' (checked by Divers Hub)' : ''),
+                'detail' => $phone . (TopsideSignInApiController::CONFIRMATIONS_TRUSTED && $user->phone_verified_at ? ' (checked by Divers Hub)' : ''),
             ];
         }
         if ($user->certLevel !== null && DiveLevel::isValid($user->certLevel)) {

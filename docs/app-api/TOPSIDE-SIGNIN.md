@@ -23,7 +23,7 @@ A diver on a Topside booking page presses "Sign in with Divers Hub". Divers Hub 
 | `app/Support/AccountDeleter.php` | Deleting an account deletes its rows in the three new tables |
 | `app/Http/Middleware/LogSlowRequests.php` | Never logs the query of a `topside/*` address beside a user id |
 | `config/services.php` | `topside_signin` block, read by tests only |
-| `tests/Feature/TopsideSignInTest.php` | 35 tests |
+| `tests/Feature/TopsideSignInTest.php` | The tests for this feature |
 
 ## Settings
 
@@ -100,7 +100,7 @@ The screen is sent with `Content-Security-Policy: frame-ancestors 'none'`, `X-Fr
 - "Signed in as (name). Not you? Sign out"
 - "Share your details with (operator) for this booking?" The operator's name is Divers Hub's own name for the listing when `hub_operator` names a listing that exists (the name the operator set in the shop portal, else the listed name); otherwise the name Topside sent followed by "(not a Divers Hub listed operator)".
 - Name and email, always shared and the only item ticked.
-- Phone (only when the profile has one; "checked by Divers Hub" when it has been checked), not ticked.
+- Phone (only when the profile has one), not ticked. It never says "checked" until design step A ships (review finding H1).
 - Dive level (only when the profile has one), not ticked.
 - "Last time you also shared: ..." from the diver's last share with this operator. Shown, never pre-ticked.
 - "Share and continue" and "No thanks, I'll type it".
@@ -151,9 +151,8 @@ Success, `200`:
   "operator": "3f2b8c1e-7d4a-4e9b-a1c2-0d5e6f708192",
   "name": "Maria Lopez",
   "email": "maria@example.com",
-  "email_confirmed": true,
+  "email_confirmed": false,
   "phone": "5551234567",
-  "phone_checked": true,
   "level": {"value": 1, "code": "AOW", "name": "Advanced Open Water"},
   "shared": ["name", "email", "phone", "level"]
 }
@@ -161,8 +160,8 @@ Success, `200`:
 
 - `diver_ref`: 32 lower-case letters and digits. The same for one diver at one operator every time; different at every other operator. Divers Hub's own user number is never sent.
 - `name` is the one profile name; Divers Hub has no separate first and last name.
-- `email_confirmed`: `email_verified_at` is set on the account. `phone_checked`: `phone_verified_at` is set. **See "Not trustworthy yet" below.**
-- `phone` and `phone_checked` appear only when the diver ticked phone and the profile still has one. `level` appears only when ticked and set. `level.value` is Divers Hub's own 0 to 4 scale (`App\Support\DiveLevel`), not a certification card.
+- `email_confirmed`: **always `false` on this branch.** Once design step A ships it will mean `email_verified_at` is set for the address on the account now. `phone_checked`: **not sent on this branch**; once step A ships it will mean `phone_verified_at` is set for the number on the account now. Both are held back by one constant, `TopsideSignInApiController::CONFIRMATIONS_TRUSTED`, which also hides "checked by Divers Hub" on the screen. See "Not trustworthy yet" below.
+- `phone` appears only when the diver ticked phone and the profile still has one. `level` appears only when ticked and set. `level.value` is Divers Hub's own 0 to 4 scale (`App\Support\DiveLevel`), not a certification card.
 - `shared` lists exactly what was sent.
 
 Errors (always JSON, `Cache-Control: no-store`):
@@ -199,8 +198,8 @@ Every sign-in fires Laravel's `Login` event. `RecordSignInTime` writes the time 
 
 The design (step A) asks for Divers Hub fixes before sign-in goes to production. On this branch:
 
-- **`email_confirmed` cannot be trusted yet.** The profile page (`UserController::update`) still lets a signed-in user change their email without clearing `email_verified_at`, and Google and Apple still attach to an existing account by email without checking it. Topside must not rely on `email_confirmed` to link a diver to an existing customer until those are fixed.
-- **`phone_checked` cannot be trusted yet.** The same page changes the phone without clearing `phone_verified_at`.
+- **`email_confirmed` cannot be trusted yet.** The profile page (`UserController::update`) still lets a signed-in user change their email without clearing `email_verified_at`, and Google and Apple still attach to an existing account by email without checking it. So the exchange sends `email_confirmed: false` whatever the account says, and Topside's linking by email (rules 2 and 3) can never happen, even with its own switch on.
+- **`phone_checked` cannot be trusted yet.** The same page changes the phone without clearing `phone_verified_at`. So it is not sent, and the screen does not say "checked".
 - The profile fix in `830ddbc` (only the form's fields are saved) is on this branch; the rest of step A (email change check, provider attach rule, Laravel 9.52.17, `composer audit`) is not.
 
 On the slot this is contained by the allow list: only team accounts can share.
