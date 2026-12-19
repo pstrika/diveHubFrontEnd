@@ -22,6 +22,8 @@ class ItemsController extends Controller
     }
 
     public function store(){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
 
         $attributes=request()->validate([
             'name' => 'required|min:3|unique:items,name',
@@ -65,6 +67,8 @@ class ItemsController extends Controller
     }
 
     public function update($id){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
         
         $attributes=request()->validate([
             'name' => 'required|unique:items,name,'.$id,
@@ -105,6 +109,8 @@ class ItemsController extends Controller
 
 
     public function destroy($id){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
 
         $currentPicture = Item::find($id)->picture;
 

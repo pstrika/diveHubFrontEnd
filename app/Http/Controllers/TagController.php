@@ -21,6 +21,8 @@ class TagController extends Controller
     }
 
     public function store(){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
 
         $attributes = request()->validate([
             'name' => 'required|max:255|unique:tags,name',
@@ -40,6 +42,8 @@ class TagController extends Controller
     }
 
     public function update($id){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
         
         request()->validate([
             'name' => 'required|unique:tags,name,'.$id,
@@ -52,6 +56,8 @@ class TagController extends Controller
     }
 
     public function destroy($id){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
         
         Tag::find($id)->delete();
         return redirect('tag')->withStatus('Tag successfully deleted.');
