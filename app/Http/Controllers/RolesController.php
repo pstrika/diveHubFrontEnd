@@ -21,6 +21,8 @@ class RolesController extends Controller
     }
 
     public function store(){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-users', User::class);
 
         $attributes = request()->validate([
             'name' => 'required|max:255|unique:roles,name',
@@ -40,6 +42,8 @@ class RolesController extends Controller
     }
 
     public function update($id){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-users', User::class);
         
         request()->validate([
             'name' => 'required|max:255|unique:roles,name,'.$id,
@@ -52,6 +56,8 @@ class RolesController extends Controller
     }
 
     public function destroy($id){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-users', User::class);
         if (!Role::find($id)->user->isEmpty()) {
             return redirect('roles')->withErrors('This role has users attached and can\'t be deleted.');
         }

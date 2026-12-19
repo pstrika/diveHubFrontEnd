@@ -22,6 +22,8 @@ class CategoryController extends Controller
     }
 
     public function store(){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
 
         $attributes = request()->validate([
             'name' => 'required|unique:categories,name',
@@ -41,6 +43,8 @@ class CategoryController extends Controller
     }
 
     public function update($id){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
         
         request()->validate([
             'name' => 'required|max:255|unique:categories,name,'.$id,
@@ -53,6 +57,8 @@ class CategoryController extends Controller
     }
 
     public function destroy($id){
+        // Same check as the page that shows this form: posting must not be easier than viewing.
+        $this->authorize('manage-items', User::class);
 
         Category::find($id)->delete();
         return redirect('category')->withStatus('Category successfully deleted.');
